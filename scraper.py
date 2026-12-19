@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-SOMONIX VPN server list builder.
+SOMONIX VPN server list builder (VLESS Reality only).
 
 1. Downloads public free VLESS config lists from active GitHub repositories.
-2. Keeps only vless:// configs with security=reality or security=tls.
+2. Keeps ONLY vless:// configs with security=reality and a non-empty pbk=
+   (Reality public key). All TLS, WS, XHTTP and other non-Reality configs
+   are rejected.
 3. Resolves hosts and removes every server hosted on a Russian IP (RU CIDR +
    GeoIP country code) or a .ru / .su / .xn--p1ai domain.
 4. Measures TCP connect time with several attempts and ranks by latency,
    jitter and stability.
 5. Looks up the real country of every IP via ip-api.com/batch and names
-   servers like "🇩🇪 Германия 1", "🇳🇱 Нидерланды 1", "🇺🇸 США 1", ...
-6. Keeps the 25 fastest stable non-Russian servers and writes sub.txt with
-   "#profile-title: SOMONIX VPN".
+   servers like "🇩🇪 Германия 1", "🇳🇱 Нидерланды 1", "🇫🇮 Финляндия 1", ...
+6. Keeps the 25 fastest stable non-Russian VLESS Reality servers and writes
+   sub.txt with "#profile-title: SOMONIX VPN".
 """
 
 import base64
@@ -28,6 +30,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from datetime import datetime, timezone
 
 # Make emoji / Cyrillic logging safe on Windows consoles with legacy code pages.
@@ -40,24 +43,27 @@ for _stream in (sys.stdout, sys.stderr):
 # --------------------------------------------------------------------------- config
 
 SOURCES = [
-    # Large, actively refreshed VLESS collectors (Reality / TLS)
-    "https://raw.githubusercontent.com/Leon406/SubCrawler/main/sub/share/vless",
-    "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt",
+    # Large, actively refreshed VLESS Reality collectors
+    "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Splitted-By-Protocol/vless.txt",
+    "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/Protocols/vless.txt",
     "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/protocols/vless.txt",
+    "https://raw.githubusercontent.com/Leon406/SubCrawler/main/sub/share/vless",
     "https://raw.githubusercontent.com/MustafaBaqer/VestraNet-Nodes/main/protocols/vless.txt",
-    "https://raw.githubusercontent.com/MhdiTaheri/V2rayCollector/main/sub/vless",
-    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/all-verified/v2ray-base64-0001.txt",
+    "https://raw.githubusercontent.com/wa3duck/freenodes/main/output/v2ray.txt",
     "https://raw.githubusercontent.com/cbusifabcap/daily_free_vpn/main/Z.txt",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/all-verified/v2ray-base64-0001.txt",
     "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt",
+    # Additional public Reality sources
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS.txt",
-    "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.txt",
-    "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
+    "https://raw.githubusercontent.com/mohamadfg-dev/telegram-v2ray-configs-collector/main/category/vless.txt",
+    "https://raw.githubusercontent.com/rzashakeri/v2ray-configs/main/configs/vless.txt",
     "https://raw.githubusercontent.com/hussaroff/lte-universal-checked/main/whitelist.txt",
+    "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
     "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub",
-    "https://raw.githubusercontent.com/mirrorrepomagic/free-v2ray-public-list/main/V2Ray-Config-By-EbraSha.txt",
+    "https://raw.githubusercontent.com/Andrejewild/happ-v2rayng-configs/main/sub.txt",
     "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub",
-    "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
-    "https://raw.githubusercontent.com/roosterkid/openproxylist/main/V2RAY_RAW.txt",
+    "https://raw.githubusercontent.com/mirrorrepomagic/free-v2ray-public-list/main/V2Ray-Config-By-EbraSha.txt",
+    "https://raw.githubusercontent.com/MhdiTaheri/V2rayCollector/main/sub/vless",
 ]
 
 RU_CIDR_URLS = [
@@ -98,6 +104,10 @@ IPWHO_URL = "https://ipwho.is/{ip}?fields=success,country,country_code"
 
 VLESS_RE = re.compile(r"vless://[^\s\"'<>]+")
 RU_SUFFIXES = (".ru", ".su", ".xn--p1ai")
+
+# Reality works over raw TCP, gRPC and XHTTP; WS/XHTTP-style CDN transports
+# (which do not work in Russia) are rejected, along with anything unknown.
+ALLOWED_REALITY_TRANSPORTS = {"", "tcp", "raw", "grpc"}
 
 # Short Russian country names for common proxy locations (keeps names under 30 chars).
 COUNTRY_RU = {
@@ -287,34 +297,42 @@ def is_public_v4(ip_str):
 
 
 def parse_vless(url):
+    """Return (cfg, None) for a strict VLESS Reality link, else (None, reason)."""
     try:
         parts = urllib.parse.urlsplit(url)
-        if parts.scheme.lower() != "vless" or not parts.username:
-            return None
+        if parts.scheme.lower() != "vless":
+            return None, "not-vless"
+        if not parts.username:
+            return None, "no-uuid"
         host = parts.hostname
         if not host:
-            return None
+            return None, "no-host"
         try:
             port = parts.port or 443
         except ValueError:
-            return None
+            return None, "bad-port"
         if not (0 < port < 65536):
-            return None
+            return None, "bad-port"
         qs = urllib.parse.parse_qs(parts.query, keep_blank_values=True)
-        security = ((qs.get("security") or [""])[0] or "").lower()
-        if security not in ("tls", "reality"):
-            return None
-        if security == "reality" and not ((qs.get("pbk") or [""])[0] or "").strip():
-            return None
+        security = ((qs.get("security") or [""])[0] or "").strip().lower()
+        if security != "reality":
+            return None, f"security={security or 'none'}"
+        pbk = ((qs.get("pbk") or [""])[0] or "").strip()
+        if not pbk:
+            return None, "no-pbk"
+        transport = ((qs.get("type") or [""])[0] or "").strip().lower()
+        if transport not in ALLOWED_REALITY_TRANSPORTS:
+            return None, f"transport={transport or '?'}"
         return {
             "url": url,
             "host": host,
             "port": port,
-            "security": security,
-            "transport": ((qs.get("type") or [""])[0] or "").lower(),
-        }
+            "security": "reality",
+            "pbk": pbk,
+            "transport": transport or "tcp",
+        }, None
     except Exception:
-        return None
+        return None, "parse-error"
 
 
 def resolve_host(host):
@@ -499,21 +517,25 @@ def collect_vless_urls():
 
 def main():
     started = time.time()
-    log("SOMONIX VPN server list builder started")
+    log("SOMONIX VPN Reality server list builder started")
 
     block = load_ru_blocklist()
 
-    # 1) collect + parse + basic filters
+    # 1) collect + parse + strict Reality-only filters
     raw_urls = collect_vless_urls()
     log(f"raw vless links collected: {len(raw_urls)}")
 
     candidates = {}
     seen = set()
+    rejected = Counter()
+    ru_hosts = 0
     for raw in raw_urls:
-        cfg = parse_vless(raw.strip())
-        if not cfg:
+        cfg, reason = parse_vless(raw.strip())
+        if cfg is None:
+            rejected[reason] += 1
             continue
         if is_ru_hostname(cfg["host"]):
+            ru_hosts += 1
             continue
         key = cfg["url"].split("#", 1)[0]
         if key in seen:
@@ -521,9 +543,11 @@ def main():
         seen.add(key)
         candidates[key] = cfg
 
-    log(f"unique vless tls/reality configs (non-.ru): {len(candidates)}")
+    top_reasons = ", ".join(f"{name}={count}" for name, count in rejected.most_common(8))
+    log(f"strict Reality filter rejected: {top_reasons}")
+    log(f"unique VLESS Reality (pbk) configs (non-.ru): {len(candidates)} (dropped {ru_hosts} .ru hosts)")
     if not candidates:
-        log("ERROR: no candidate configs found; keeping the old sub.txt")
+        log("ERROR: no Reality candidates found; keeping the old sub.txt")
         return 1
 
     items = list(candidates.values())
@@ -655,8 +679,15 @@ def main():
         out_lines.append(renamed)
         log(
             f"#{idx:02d}  {median:6.0f} ms  ok={ok_count}/{PING_ATTEMPTS}  "
-            f"{cfg['security']:7s}  {name}  {ip}:{cfg['port']}"
+            f"reality/{cfg['transport']:5s}  {name}  {ip}:{cfg['port']}"
         )
+
+    # Final safety check: every written link must still be strict VLESS Reality + pbk.
+    for line in out_lines:
+        check_cfg, check_reason = parse_vless(line)
+        if check_cfg is None:
+            log(f"ERROR: non-Reality config slipped through ({check_reason}); aborting")
+            return 1
 
     header = [
         f"#profile-title: {PROFILE_TITLE}",
