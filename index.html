@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="tg">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050505">
+  <meta name="color-scheme" content="dark">
+  <title>SOMONI HOME VPN</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #050505;
+      --gold: #d4af37;
+      --gold-2: #f6e27a;
+      --text: #f3eee0;
+      --muted: #9b9484;
+      --line: rgba(212, 175, 55, .24);
+      --green: #45d48b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html { background: var(--bg); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      background:
+        radial-gradient(120% 60% at 50% -10%, rgba(212, 175, 55, .18), transparent 60%),
+        radial-gradient(90% 50% at 50% 110%, rgba(212, 175, 55, .07), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: max(14px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+      overflow-x: hidden;
+    }
+    .app {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* ---------- Hero ---------- */
+    .hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+      padding: 8px 0 2px;
+    }
+    .emblem {
+      filter: drop-shadow(0 0 18px rgba(212, 175, 55, .35));
+      line-height: 0;
+    }
+    .eyebrow {
+      font-size: 10.5px;
+      letter-spacing: .28em;
+      text-transform: uppercase;
+      color: #b9a66a;
+      padding-left: .28em;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(25px, 7.8vw, 33px);
+      font-weight: 800;
+      letter-spacing: .05em;
+      line-height: 1.1;
+      color: #f2e6c2;
+      white-space: nowrap;
+    }
+    h1 span {
+      background: linear-gradient(180deg, #fff3c4 0%, #d4af37 58%, #9b761a 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(212, 175, 55, .28);
+      background: rgba(212, 175, 55, .07);
+      font-size: 12.5px;
+      color: #e8d9a8;
+      margin-top: 2px;
+    }
+    .pulse {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px rgba(69, 212, 139, .8);
+      animation: pulse 2.2s ease-out infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(69, 212, 139, .55); }
+      70% { box-shadow: 0 0 0 7px rgba(69, 212, 139, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(69, 212, 139, 0); }
+    }
+
+    /* ---------- Card / buttons ---------- */
+    .card {
+      position: relative;
+      background: linear-gradient(180deg, #101011 0%, #09090a 100%);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 18px 16px 16px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .04);
+    }
+    .card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 18%;
+      right: 18%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(246, 226, 122, .65), transparent);
+    }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .card-top h2 {
+      margin: 0;
+      font-size: 17px;
+      letter-spacing: .01em;
+      color: #f4eedf;
+    }
+    .card-top p {
+      margin: 4px 0 0;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+    .badge {
+      flex: 0 0 auto;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .12em;
+      color: #171102;
+      background: linear-gradient(135deg, #f6e27a, #d4af37);
+      padding: 5px 9px;
+      border-radius: 999px;
+      margin-top: 2px;
+    }
+    .btn {
+      width: 100%;
+      min-height: 58px;
+      border-radius: 16px;
+      border: none;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      cursor: pointer;
+      user-select: none;
+      transition: transform .12s ease, filter .2s ease, background .2s ease;
+    }
+    .btn svg { width: 20px; height: 20px; flex: 0 0 auto; }
+    .btn:active { transform: scale(.98); }
+    .btn:focus-visible { outline: 2px solid #f6e27a; outline-offset: 2px; }
+    .btn-gold {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, #f9e58f 0%, #d4af37 45%, #a87e1e 100%);
+      color: #171102;
+      letter-spacing: .01em;
+      box-shadow: 0 10px 24px rgba(212, 175, 55, .24), inset 0 1px 0 rgba(255, 255, 255, .55);
+    }
+    .btn-gold::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -60%;
+      width: 38%;
+      height: 100%;
+      background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .45), transparent);
+      transform: skewX(-20deg);
+      animation: shine 4.8s ease-in-out infinite;
+    }
+    @keyframes shine {
+      0%, 58% { left: -60%; }
+      82%, 100% { left: 140%; }
+    }
+    .btn-outline {
+      margin-top: 10px;
+      min-height: 52px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #ecd995;
+      background: rgba(212, 175, 55, .05);
+      border: 1px solid rgba(212, 175, 55, .45);
+    }
+    .btn-outline:active { background: rgba(212, 175, 55, .12); }
+    .sub-url {
+      margin-top: 12px;
+      text-align: center;
+      font-size: 10.5px;
+      color: #6f6a5c;
+      font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ---------- Steps ---------- */
+    .steps {
+      background: rgba(255, 255, 255, .015);
+      border: 1px solid rgba(255, 255, 255, .055);
+      border-radius: 20px;
+      padding: 16px 15px 6px;
+    }
+    .steps-title {
+      margin: 0 0 10px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #e9d799;
+      letter-spacing: .02em;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .steps-title span {
+      color: #6f6a5c;
+      font-weight: 500;
+      font-size: 12px;
+    }
+    .steps ol {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .steps li {
+      display: flex;
+      gap: 12px;
+      padding: 11px 0;
+      border-top: 1px solid rgba(255, 255, 255, .045);
+    }
+    .steps li:first-child { border-top: none; }
+    .num {
+      flex: 0 0 28px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #f0dfa5;
+      background: rgba(212, 175, 55, .1);
+      border: 1px solid rgba(212, 175, 55, .4);
+      margin-top: 1px;
+    }
+    .steps strong {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 3px;
+      color: #f4eedf;
+    }
+    .steps p {
+      margin: 0;
+      font-size: 12.3px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+    .steps p b { color: #cdbd8c; font-weight: 600; }
+
+    /* ---------- Footer / toast ---------- */
+    footer {
+      text-align: center;
+      padding: 4px 0 2px;
+      color: #5d594f;
+      font-size: 11px;
+      line-height: 1.6;
+    }
+    footer p { margin: 0; }
+    footer .tiny {
+      font-size: 9.5px;
+      letter-spacing: .18em;
+      color: #4a463e;
+      margin-top: 2px;
+    }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(24px + env(safe-area-inset-bottom));
+      transform: translate(-50%, 16px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .25s ease, transform .25s ease;
+      background: #141310;
+      color: #f4e6b0;
+      border: 1px solid rgba(212, 175, 55, .45);
+      border-radius: 999px;
+      padding: 10px 16px;
+      font-size: 13px;
+      white-space: nowrap;
+      max-width: 92vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      z-index: 10;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .6);
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn-gold::after, .pulse { animation: none; }
+      .btn, .toast { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="hero">
+      <div class="emblem" aria-hidden="true">
+        <svg viewBox="0 0 64 72" width="46" height="52" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#f9e9a3"/>
+              <stop offset=".5" stop-color="#d4af37"/>
+              <stop offset="1" stop-color="#9c7619"/>
+            </linearGradient>
+          </defs>
+          <path d="M32 2 59 11v22c0 17-11.5 29.5-27 35C16.5 62.5 5 50 5 33V11L32 2Z"
+                fill="rgba(212,175,55,.06)" stroke="url(#gold)" stroke-width="2.4" stroke-linejoin="round"/>
+          <path d="M20 40l4-16 8 8 8-8 4 16H20z" fill="url(#gold)"/>
+          <circle cx="20.5" cy="19" r="1.9" fill="url(#gold)"/>
+          <circle cx="32" cy="16" r="1.9" fill="url(#gold)"/>
+          <circle cx="43.5" cy="19" r="1.9" fill="url(#gold)"/>
+        </svg>
+      </div>
+      <div class="eyebrow">SOMONIX &bull; FAMILY ACCESS</div>
+      <h1>SOMONI <span>HOME VPN</span></h1>
+      <div class="status"><span class="pulse"></span>Фаъол &bull; Бемаҳдуд &bull; Барои оила</div>
+    </header>
+
+    <section class="card" aria-label="Настройка подписки">
+      <div class="card-top">
+        <div>
+          <h2>Танзими зуд</h2>
+          <p>Серверҳои ройгони оилавӣ &bull; навсозӣ ҳар 2 соат</p>
+        </div>
+        <span class="badge">FREE</span>
+      </div>
+
+      <button class="btn btn-gold" id="addBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+        <span>Добавить подписку в Happ</span>
+      </button>
+
+      <button class="btn btn-outline" id="copyBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="9" y="9" width="11" height="11" rx="2"/>
+          <path d="M5 15V6a2 2 0 0 1 2-2h9"/>
+        </svg>
+        <span>Скопировать ссылку</span>
+      </button>
+
+      <div class="sub-url" id="subUrl">sub.txt</div>
+    </section>
+
+    <section class="steps" aria-label="Инструкция">
+      <h2 class="steps-title">Как подключиться <span>&bull; Чӣ тавр пайваст шавем</span></h2>
+      <ol>
+        <li>
+          <span class="num">1</span>
+          <div>
+            <strong>Установите Happ</strong>
+            <p>Барномаи <b>Happ</b>-ро аз App Store ё Google Play насб кунед.</p>
+          </div>
+        </li>
+        <li>
+          <span class="num">2</span>
+          <div>
+            <strong>Добавьте подписку</strong>
+            <p>Тугмаи тиллоии «Добавить подписку в Happ»-ро пахш кунед &mdash; серверҳо худкор илова мешаванд.</p>
+          </div>
+        </li>
+        <li>
+          <span class="num">3</span>
+          <div>
+            <strong>Подключитесь</strong>
+            <p>Сервери тезтаринро интихоб кунед ва VPN-ро фаъол созед.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <footer>
+      <p>Авто-навсозӣ ҳар 2 соат &bull; Auto-update every 2 hours</p>
+      <p class="tiny">SOMONIX FAMILY VPN &bull; GITHUB PAGES</p>
+    </footer>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      var tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      if (tg) {
+        try {
+          tg.ready();
+          tg.expand();
+          if (tg.setHeaderColor) tg.setHeaderColor('#050505');
+          if (tg.setBackgroundColor) tg.setBackgroundColor('#050505');
+        } catch (e) {}
+      }
+
+      var subUrl = new URL('./sub.txt', window.location.href).href;
+      var happUrl = 'happ://add/' + subUrl;
+
+      var hint = document.getElementById('subUrl');
+      if (hint) hint.textContent = subUrl;
+
+      var toastTimer = null;
+      function showToast(text) {
+        var el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = text;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
+      }
+
+      function haptic() {
+        try {
+          if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+        } catch (e) {}
+      }
+
+      document.getElementById('addBtn').addEventListener('click', function () {
+        haptic();
+        window.location.href = happUrl;
+      });
+
+      document.getElementById('copyBtn').addEventListener('click', function () {
+        haptic();
+        function done() { showToast('Ссылка скопирована ✓'); }
+        function fail() {
+          try {
+            var ta = document.createElement('textarea');
+            ta.value = subUrl;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.top = '-1000px';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            ta.setSelectionRange(0, subUrl.length);
+            var ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+            if (ok) { done(); } else { showToast('Не удалось скопировать'); }
+          } catch (e) {
+            showToast('Не удалось скопировать');
+          }
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(subUrl).then(done, fail);
+        } else {
+          fail();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
