@@ -1,43 +1,62 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Somonix Family VPN - subscription builder.
+SOMONIX VPN server list builder.
 
-1. Downloads public free V2Ray/VLESS config lists from well-known GitHub repos.
+1. Downloads public free VLESS config lists from active GitHub repositories.
 2. Keeps only vless:// configs with security=reality or security=tls.
-3. Removes every server hosted on a Russian IP (by RU CIDR ranges) or a .ru domain.
-4. TCP-pings the remaining servers and keeps the fastest 15-20 alive ones.
-5. Renames them "Somoni Xonavoda N" with the TJ flag and writes a Base64
-   subscription to sub.txt.
+3. Resolves hosts and removes every server hosted on a Russian IP (RU CIDR +
+   GeoIP country code) or a .ru / .su / .xn--p1ai domain.
+4. Measures TCP connect time with several attempts and ranks by latency,
+   jitter and stability.
+5. Looks up the real country of every IP via ip-api.com/batch and names
+   servers like "🇩🇪 Германия 1", "🇳🇱 Нидерланды 1", "🇺🇸 США 1", ...
+6. Keeps the 25 fastest stable non-Russian servers and writes sub.txt with
+   "#profile-title: SOMONIX VPN".
 """
 
 import base64
 import concurrent.futures
 import ipaddress
+import json
 import os
 import random
 import re
 import socket
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
+# Make emoji / Cyrillic logging safe on Windows consoles with legacy code pages.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 # --------------------------------------------------------------------------- config
 
 SOURCES = [
-    # Large, actively refreshed VLESS collectors
+    # Large, actively refreshed VLESS collectors (Reality / TLS)
+    "https://raw.githubusercontent.com/Leon406/SubCrawler/main/sub/share/vless",
+    "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_Sub.txt",
+    "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/protocols/vless.txt",
+    "https://raw.githubusercontent.com/MustafaBaqer/VestraNet-Nodes/main/protocols/vless.txt",
     "https://raw.githubusercontent.com/MhdiTaheri/V2rayCollector/main/sub/vless",
-    "https://raw.githubusercontent.com/mfuu/FreeProxies/master/sub",
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/all-verified/v2ray-base64-0001.txt",
+    "https://raw.githubusercontent.com/cbusifabcap/daily_free_vpn/main/Z.txt",
+    "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt",
+    "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS.txt",
+    "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.txt",
+    "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
+    "https://raw.githubusercontent.com/hussaroff/lte-universal-checked/main/whitelist.txt",
     "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub",
     "https://raw.githubusercontent.com/mirrorrepomagic/free-v2ray-public-list/main/V2Ray-Config-By-EbraSha.txt",
-    # Additional public free-config lists
-    "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt",
-    "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
+    "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub",
     "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
-    "https://raw.githubusercontent.com/freefq/free/master/v2",
-    "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt",
     "https://raw.githubusercontent.com/roosterkid/openproxylist/main/V2RAY_RAW.txt",
 ]
 
@@ -54,22 +73,59 @@ FALLBACK_RU_CIDRS = [
     "5.255.192.0/18", "37.9.64.0/18", "93.158.128.0/18", "194.186.0.0/16",
 ]
 
-TARGET_SERVERS = 20          # how many fastest servers to keep (15-20 range)
+TARGET_SERVERS = 25
 MIN_GOOD_SERVERS = 15
-MAX_CANDIDATES = 1000        # cap on configs that get DNS + ping tested
+MAX_CANDIDATES = 1600          # cap on configs that get DNS + TCP tested
 DNS_WORKERS = 96
-PING_WORKERS = 160
-FETCH_WORKERS = 6
-DNS_DEADLINE = 90.0          # seconds for the whole DNS stage
-TCP_TIMEOUT = 2.0            # seconds per TCP connect
-HTTP_TIMEOUT = 35            # seconds per source fetch
-UA = "Mozilla/5.0 (compatible; SomonixFamilyVPN/1.0; +https://github.com/)"
+PING_WORKERS = 224
+FETCH_WORKERS = 8
+DNS_DEADLINE = 75.0            # seconds for the whole DNS stage
+PING_ATTEMPTS = 3              # TCP connect attempts per endpoint
+PING_PAUSE = 0.12              # pause between attempts, seconds
+TCP_TIMEOUT = 1.6              # seconds per TCP connect attempt
+HTTP_TIMEOUT = 45              # seconds per source fetch
+GEO_BATCH_SIZE = 100           # ip-api.com/batch limit per request
+UA = "Mozilla/5.0 (compatible; SomonixVPN/2.0; +https://github.com/)"
 
 OUTPUT_FILE = "sub.txt"
-DISPLAY_NAME = "\U0001F1F9\U0001F1EF Somoni \u0425\u043e\u043d\u0430\u0432\u043e\u0434\u0430"
+PROFILE_TITLE = "SOMONIX VPN"
+UPDATE_INTERVAL_HOURS = 2
+SUPPORT_URL = "https://t.me/somonix_vpn_bot"
+WEB_PAGE_URL = "https://man2010m21-hash.github.io/somonix-family-vpn/"
+
+IPAPI_BATCH_URL = "http://ip-api.com/batch?fields=status,country,countryCode,query&lang=ru"
+IPWHO_URL = "https://ipwho.is/{ip}?fields=success,country,country_code"
 
 VLESS_RE = re.compile(r"vless://[^\s\"'<>]+")
 RU_SUFFIXES = (".ru", ".su", ".xn--p1ai")
+
+# Short Russian country names for common proxy locations (keeps names under 30 chars).
+COUNTRY_RU = {
+    "AD": "Андорра", "AE": "ОАЭ", "AF": "Афганистан", "AL": "Албания",
+    "AM": "Армения", "AR": "Аргентина", "AT": "Австрия", "AU": "Австралия",
+    "AZ": "Азербайджан", "BA": "Босния", "BD": "Бангладеш", "BE": "Бельгия",
+    "BG": "Болгария", "BH": "Бахрейн", "BR": "Бразилия", "BY": "Беларусь",
+    "CA": "Канада", "CH": "Швейцария", "CL": "Чили", "CN": "Китай",
+    "CO": "Колумбия", "CR": "Коста-Рика", "CY": "Кипр", "CZ": "Чехия",
+    "DE": "Германия", "DK": "Дания", "EE": "Эстония", "EG": "Египет",
+    "ES": "Испания", "FI": "Финляндия", "FR": "Франция", "GB": "Великобритания",
+    "GE": "Грузия", "GR": "Греция", "HK": "Гонконг", "HR": "Хорватия",
+    "HU": "Венгрия", "ID": "Индонезия", "IE": "Ирландия", "IL": "Израиль",
+    "IN": "Индия", "IQ": "Ирак", "IR": "Иран", "IS": "Исландия",
+    "IT": "Италия", "JO": "Иордания", "JP": "Япония", "KE": "Кения",
+    "KG": "Кыргызстан", "KR": "Южная Корея", "KW": "Кувейт", "KZ": "Казахстан",
+    "LA": "Лаос", "LT": "Литва", "LU": "Люксембург", "LV": "Латвия",
+    "MD": "Молдова", "ME": "Черногория", "MK": "Северная Македония", "MM": "Мьянма",
+    "MN": "Монголия", "MO": "Макао", "MX": "Мексика", "MY": "Малайзия",
+    "NG": "Нигерия", "NL": "Нидерланды", "NO": "Норвегия", "NP": "Непал",
+    "NZ": "Новая Зеландия", "OM": "Оман", "PA": "Панама", "PE": "Перу",
+    "PH": "Филиппины", "PK": "Пакистан", "PL": "Польша", "PT": "Португалия",
+    "QA": "Катар", "RO": "Румыния", "RS": "Сербия", "SA": "Саудовская Аравия",
+    "SE": "Швеция", "SG": "Сингапур", "SI": "Словения", "SK": "Словакия",
+    "SM": "Сан-Марино", "TH": "Таиланд", "TJ": "Таджикистан", "TR": "Турция",
+    "TW": "Тайвань", "UA": "Украина", "US": "США", "UZ": "Узбекистан",
+    "VN": "Вьетнам", "ZA": "ЮАР",
+}
 
 # --------------------------------------------------------------------------- helpers
 
@@ -93,7 +149,7 @@ def decode_bytes(data):
 
 
 def maybe_base64(text):
-    """Subscription bodies are often Base64-encoded; decode when needed."""
+    """Source lists are often Base64-encoded; decode when needed."""
     stripped = text.strip()
     if "://" in stripped:
         return text
@@ -248,7 +304,15 @@ def parse_vless(url):
         security = ((qs.get("security") or [""])[0] or "").lower()
         if security not in ("tls", "reality"):
             return None
-        return {"url": url, "host": host, "port": port, "security": security}
+        if security == "reality" and not ((qs.get("pbk") or [""])[0] or "").strip():
+            return None
+        return {
+            "url": url,
+            "host": host,
+            "port": port,
+            "security": security,
+            "transport": ((qs.get("type") or [""])[0] or "").lower(),
+        }
     except Exception:
         return None
 
@@ -277,6 +341,138 @@ def tcp_ping(ip, port, timeout=TCP_TIMEOUT):
             pass
 
 
+def measure_tcp(ip, port, attempts=PING_ATTEMPTS, timeout=TCP_TIMEOUT, pause=PING_PAUSE):
+    """Run several TCP handshakes; return (score, median_ms, ok_count, jitter)."""
+    samples = []
+    for i in range(attempts):
+        ms = tcp_ping(ip, port, timeout)
+        if ms is not None:
+            samples.append(ms)
+        if i + 1 < attempts:
+            time.sleep(pause)
+    if not samples:
+        return None
+    samples.sort()
+    mid = len(samples) // 2
+    if len(samples) % 2:
+        median = samples[mid]
+    else:
+        median = (samples[mid - 1] + samples[mid]) / 2.0
+    jitter = (samples[-1] - samples[0]) if len(samples) > 1 else 0.0
+    fails = attempts - len(samples)
+    # A single lucky handshake out of three is not trustworthy.
+    instability = 0.0 if len(samples) >= 2 else 1500.0
+    score = median + 0.4 * jitter + fails * 350.0 + instability
+    return score, median, len(samples), jitter
+
+
+def clean_country_name(raw):
+    return re.sub(r"\s+", " ", (raw or "").strip())
+
+
+def country_label(country_code, fallback_name):
+    code = (country_code or "").upper()
+    name = COUNTRY_RU.get(code) or clean_country_name(fallback_name) or code
+    return name
+
+
+def flag_emoji(country_code):
+    code = (country_code or "").upper()
+    if len(code) != 2 or not code.isalpha():
+        return "🌐"
+    return "".join(chr(0x1F1E6 + ord(ch) - 65) for ch in code)
+
+
+def server_name(country_code, fallback_name, number):
+    flag = flag_emoji(country_code)
+    label = country_label(country_code, fallback_name)
+    suffix = f" {number}"
+    # Happ shows up to 30 characters for a server title.
+    max_label = max(3, 30 - len(flag) - 1 - len(suffix))
+    if len(label) > max_label:
+        label = label[: max(1, max_label - 1)].rstrip() + "…"
+    return f"{flag} {label}{suffix}"
+
+
+def _ipapi_batch(ips):
+    out = {}
+    payload = json.dumps([{"query": ip} for ip in ips]).encode("utf-8")
+    headers = {
+        "User-Agent": UA,
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    for attempt in range(3):
+        req = urllib.request.Request(
+            IPAPI_BATCH_URL, data=payload, headers=headers, method="POST"
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                rows = json.loads(resp.read().decode("utf-8", "ignore"))
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                ip = row.get("query") or ""
+                cc = (row.get("countryCode") or "").upper()
+                if row.get("status") == "success" and ip and cc:
+                    out[ip] = (cc, clean_country_name(row.get("country") or ""))
+            return out
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                ttl = 5
+                try:
+                    ttl = int(exc.headers.get("X-Ttl") or 5)
+                except Exception:
+                    pass
+                log(f"ip-api rate limit, waiting {ttl}s...")
+                time.sleep(max(1, min(ttl, 65)) + 1)
+            else:
+                time.sleep(1.5 * (attempt + 1))
+        except Exception:
+            time.sleep(1.5 * (attempt + 1))
+    return out
+
+
+def _ipwho_lookup(ip):
+    url = IPWHO_URL.format(ip=urllib.parse.quote(ip))
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            row = json.loads(resp.read().decode("utf-8", "ignore"))
+        cc = (row.get("country_code") or "").upper()
+        if row.get("success") and cc:
+            return ip, (cc, clean_country_name(row.get("country") or ""))
+    except Exception:
+        pass
+    return ip, None
+
+
+def lookup_countries(ips):
+    """Resolve real country for each IP: ip-api.com/batch first, ipwho.is as fallback."""
+    unique = []
+    seen = set()
+    for ip in ips:
+        if ip not in seen:
+            seen.add(ip)
+            unique.append(ip)
+
+    result = {}
+    for start in range(0, len(unique), GEO_BATCH_SIZE):
+        chunk = unique[start:start + GEO_BATCH_SIZE]
+        result.update(_ipapi_batch(chunk))
+        if start + GEO_BATCH_SIZE < len(unique):
+            time.sleep(4.5)  # stay under ip-api free limit (15 requests / minute)
+
+    missing = [ip for ip in unique if ip not in result]
+    if missing:
+        log(f"ip-api returned no country for {len(missing)} IPs; trying ipwho.is fallback")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            for ip, info in pool.map(_ipwho_lookup, missing):
+                if info:
+                    result[ip] = info
+    return result
+
+
 def collect_vless_urls():
     def load(url):
         try:
@@ -303,13 +499,13 @@ def collect_vless_urls():
 
 def main():
     started = time.time()
-    log("Somonix Family VPN scraper started")
+    log("SOMONIX VPN server list builder started")
 
     block = load_ru_blocklist()
 
     # 1) collect + parse + basic filters
     raw_urls = collect_vless_urls()
-    log(f"raw vless urls collected: {len(raw_urls)}")
+    log(f"raw vless links collected: {len(raw_urls)}")
 
     candidates = {}
     seen = set()
@@ -384,63 +580,99 @@ def main():
 
     log(f"after RU IP filter: {len(host_literal)} candidates left (dropped {ru_dropped} RU-resolved hosts)")
 
-    # 4) TCP ping everything that survived
-    results = []
-    if host_literal:
-        log(f"TCP-pinging {len(host_literal)} servers (timeout {TCP_TIMEOUT}s)...")
+    # 4) one config per unique endpoint, then multi-attempt TCP quality test
+    endpoint_cfgs = {}
+    for cfg, ip in host_literal:
+        ep = (ip, cfg["port"])
+        prev = endpoint_cfgs.get(ep)
+        if prev is None or (prev["security"] != "reality" and cfg["security"] == "reality"):
+            endpoint_cfgs[ep] = cfg
+
+    log(f"TCP-testing {len(endpoint_cfgs)} unique endpoints ({PING_ATTEMPTS} attempts each, timeout {TCP_TIMEOUT}s)...")
+    measured = []
+    if endpoint_cfgs:
         with concurrent.futures.ThreadPoolExecutor(max_workers=PING_WORKERS) as pool:
             future_map = {
-                pool.submit(tcp_ping, ip, cfg["port"]): (cfg, ip) for cfg, ip in host_literal
+                pool.submit(measure_tcp, ip, port): (cfg, ip, port)
+                for (ip, port), cfg in endpoint_cfgs.items()
             }
             for fut in concurrent.futures.as_completed(future_map):
-                cfg, ip = future_map[fut]
+                cfg, ip, port = future_map[fut]
                 try:
-                    ms = fut.result()
+                    res = fut.result()
                 except Exception:
-                    ms = None
-                if ms is not None:
-                    results.append((ms, cfg, ip))
+                    res = None
+                if res is not None:
+                    score, median, ok_count, jitter = res
+                    measured.append((score, median, ok_count, jitter, cfg, ip))
 
-    results.sort(key=lambda item: item[0])
-    log(f"alive (TCP connect ok): {len(results)}")
-    if not results:
+    measured.sort(key=lambda item: item[0])
+    stable = sum(1 for item in measured if item[2] >= 2)
+    log(f"alive endpoints (at least 1/3 TCP ok): {len(measured)}; stable (2+/3): {stable}")
+    if not measured:
         log("ERROR: no alive servers found; keeping the old sub.txt")
         return 1
 
-    # 5) pick the fastest unique endpoints
+    # 5) GeoIP lookup in ranking order, drop anything in Russia, keep the best 25
     selected = []
-    seen_endpoints = set()
-    for ms, cfg, ip in results:
-        endpoint = (ip, cfg["port"])
-        if endpoint in seen_endpoints:
-            continue
-        seen_endpoints.add(endpoint)
-        selected.append((ms, cfg, ip))
-        if len(selected) >= TARGET_SERVERS:
-            break
+    geo_dropped_ru = 0
+    cursor = 0
+    while len(selected) < TARGET_SERVERS and cursor < len(measured):
+        chunk = measured[cursor:cursor + GEO_BATCH_SIZE]
+        cursor += len(chunk)
+        geo = lookup_countries([item[5] for item in chunk])
+        for score, median, ok_count, jitter, cfg, ip in chunk:
+            info = geo.get(ip)
+            if not info:
+                continue
+            cc = info[0].upper()
+            if not cc or cc == "RU":
+                geo_dropped_ru += 1
+                continue
+            selected.append((score, median, ok_count, jitter, cfg, ip, cc, info[1]))
+            if len(selected) >= TARGET_SERVERS:
+                break
+        if len(selected) < TARGET_SERVERS and cursor < len(measured):
+            log(f"only {len(selected)} servers located so far; checking next batch...")
 
+    if geo_dropped_ru:
+        log(f"GeoIP filter dropped {geo_dropped_ru} RU-flagged servers")
+    if not selected:
+        log("ERROR: no geo-located non-RU servers found; keeping the old sub.txt")
+        return 1
     if len(selected) < MIN_GOOD_SERVERS:
-        log(f"WARNING: only {len(selected)} alive servers (target {MIN_GOOD_SERVERS}-{TARGET_SERVERS})")
+        log(f"WARNING: only {len(selected)} servers selected (target {TARGET_SERVERS})")
 
-    # 6) rename + encode
+    # 6) rename with real country flag + name and write sub.txt
     out_lines = []
-    for idx, (ms, cfg, ip) in enumerate(selected, start=1):
-        name = f"{DISPLAY_NAME} {idx}"
+    country_counts = {}
+    for idx, (score, median, ok_count, jitter, cfg, ip, cc, raw_country) in enumerate(selected, start=1):
+        country_counts[cc] = country_counts.get(cc, 0) + 1
+        number = country_counts[cc]
+        name = server_name(cc, raw_country, number)
         base = cfg["url"].split("#", 1)[0]
         renamed = base + "#" + urllib.parse.quote(name, safe="")
         out_lines.append(renamed)
-        log(f"#{idx:02d}  {ms:7.0f} ms  {cfg['security']:7s}  {cfg['host']}:{cfg['port']}")
+        log(
+            f"#{idx:02d}  {median:6.0f} ms  ok={ok_count}/{PING_ATTEMPTS}  "
+            f"{cfg['security']:7s}  {name}  {ip}:{cfg['port']}"
+        )
 
-    content = "\n".join(out_lines)
-    encoded = base64.b64encode(content.encode("utf-8")).decode("ascii")
+    header = [
+        f"#profile-title: {PROFILE_TITLE}",
+        f"#profile-update-interval: {UPDATE_INTERVAL_HOURS}",
+        f"#support-url: {SUPPORT_URL}",
+        f"#profile-web-page-url: {WEB_PAGE_URL}",
+    ]
+    content = "\n".join(header + out_lines) + "\n"
     tmp_file = OUTPUT_FILE + ".tmp"
-    with open(tmp_file, "w", encoding="ascii", newline="\n") as f:
-        f.write(encoded)
+    with open(tmp_file, "w", encoding="utf-8", newline="\n") as f:
+        f.write(content)
     os.replace(tmp_file, OUTPUT_FILE)
 
     log(
         f"wrote {OUTPUT_FILE}: {len(out_lines)} servers, "
-        f"{len(encoded)} base64 chars, {time.time() - started:.1f}s total"
+        f"{len(content.encode('utf-8'))} bytes, {time.time() - started:.1f}s total"
     )
     return 0
 

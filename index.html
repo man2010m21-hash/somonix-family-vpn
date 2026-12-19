@@ -5,17 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#050505">
   <meta name="color-scheme" content="dark">
-  <title>SOMONI HOME VPN</title>
+  <link rel="icon" href="data:,">
+  <title>SOMONIX VPN</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
       --bg: #050505;
       --gold: #d4af37;
-      --gold-2: #f6e27a;
+      --gold-light: #f6e27a;
+      --gold-pale: #f0dfa5;
       --text: #f3eee0;
       --muted: #9b9484;
-      --line: rgba(212, 175, 55, .24);
-      --green: #45d48b;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html { background: var(--bg); }
@@ -24,14 +24,14 @@
       min-height: 100vh;
       min-height: 100dvh;
       background:
-        radial-gradient(120% 60% at 50% -10%, rgba(212, 175, 55, .18), transparent 60%),
-        radial-gradient(90% 50% at 50% 110%, rgba(212, 175, 55, .07), transparent 60%),
+        radial-gradient(120% 55% at 50% -10%, rgba(212, 175, 55, .20), transparent 62%),
+        radial-gradient(90% 45% at 50% 112%, rgba(212, 175, 55, .08), transparent 60%),
         var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       display: flex;
       justify-content: center;
-      padding: max(14px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+      padding: max(18px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
       overflow-x: hidden;
     }
     .app {
@@ -39,7 +39,7 @@
       max-width: 420px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      align-items: stretch;
     }
 
     /* ---------- Hero ---------- */
@@ -48,25 +48,18 @@
       flex-direction: column;
       align-items: center;
       text-align: center;
-      gap: 8px;
-      padding: 8px 0 2px;
+      gap: 10px;
+      padding: 14px 0 22px;
     }
     .emblem {
       filter: drop-shadow(0 0 18px rgba(212, 175, 55, .35));
       line-height: 0;
     }
-    .eyebrow {
-      font-size: 10.5px;
-      letter-spacing: .28em;
-      text-transform: uppercase;
-      color: #b9a66a;
-      padding-left: .28em;
-    }
     h1 {
       margin: 0;
-      font-size: clamp(25px, 7.8vw, 33px);
+      font-size: clamp(28px, 8.6vw, 36px);
       font-weight: 800;
-      letter-spacing: .05em;
+      letter-spacing: .06em;
       line-height: 1.1;
       color: #f2e6c2;
       white-space: nowrap;
@@ -77,42 +70,17 @@
       background-clip: text;
       color: transparent;
     }
-    .status {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 7px 14px;
-      border-radius: 999px;
-      border: 1px solid rgba(212, 175, 55, .28);
-      background: rgba(212, 175, 55, .07);
-      font-size: 12.5px;
-      color: #e8d9a8;
-      margin-top: 2px;
-    }
-    .pulse {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--green);
-      box-shadow: 0 0 8px rgba(69, 212, 139, .8);
-      animation: pulse 2.2s ease-out infinite;
-    }
-    @keyframes pulse {
-      0% { box-shadow: 0 0 0 0 rgba(69, 212, 139, .55); }
-      70% { box-shadow: 0 0 0 7px rgba(69, 212, 139, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(69, 212, 139, 0); }
-    }
 
-    /* ---------- Card / buttons ---------- */
-    .card {
+    /* ---------- Panel ---------- */
+    .panel {
       position: relative;
-      background: linear-gradient(180deg, #101011 0%, #09090a 100%);
-      border: 1px solid var(--line);
-      border-radius: 22px;
-      padding: 18px 16px 16px;
-      box-shadow: 0 18px 45px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .04);
+      background: linear-gradient(180deg, #111112 0%, #09090a 100%);
+      border: 1px solid rgba(212, 175, 55, .24);
+      border-radius: 26px;
+      padding: 18px 16px 18px;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, .58), inset 0 1px 0 rgba(255, 255, 255, .04);
     }
-    .card::before {
+    .panel::before {
       content: "";
       position: absolute;
       top: 0;
@@ -121,62 +89,111 @@
       height: 1px;
       background: linear-gradient(90deg, transparent, rgba(246, 226, 122, .65), transparent);
     }
-    .card-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 10px;
-      margin-bottom: 14px;
+
+    /* Device switch */
+    .seg {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, .035);
+      border: 1px solid rgba(212, 175, 55, .18);
     }
-    .card-top h2 {
-      margin: 0;
-      font-size: 17px;
+    .seg-btn {
+      min-height: 46px;
+      border: none;
+      border-radius: 12px;
+      background: transparent;
+      color: #b9b09a;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 700;
       letter-spacing: .01em;
-      color: #f4eedf;
+      cursor: pointer;
+      transition: background .2s ease, color .2s ease, box-shadow .2s ease, transform .12s ease;
     }
-    .card-top p {
-      margin: 4px 0 0;
-      font-size: 12.5px;
-      line-height: 1.45;
-      color: var(--muted);
-    }
-    .badge {
-      flex: 0 0 auto;
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: .12em;
+    .seg-btn:active { transform: scale(.98); }
+    .seg-btn.active {
+      background: linear-gradient(135deg, #f9e58f 0%, #d4af37 52%, #b08822 100%);
       color: #171102;
-      background: linear-gradient(135deg, #f6e27a, #d4af37);
-      padding: 5px 9px;
-      border-radius: 999px;
-      margin-top: 2px;
+      box-shadow: 0 6px 18px rgba(212, 175, 55, .22), inset 0 1px 0 rgba(255, 255, 255, .5);
     }
+
+    /* App switch */
+    .apps {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .apps[hidden] { display: none !important; }
+    .app-btn {
+      min-height: 48px;
+      border-radius: 14px;
+      border: 1px solid rgba(212, 175, 55, .30);
+      background: rgba(212, 175, 55, .05);
+      color: #e8d9a8;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: .02em;
+      cursor: pointer;
+      transition: background .2s ease, border-color .2s ease, color .2s ease, transform .12s ease;
+    }
+    .app-btn:active { transform: scale(.98); }
+    .app-btn.active {
+      border-color: rgba(246, 226, 122, .75);
+      background: linear-gradient(135deg, rgba(246, 226, 122, .18), rgba(212, 175, 55, .07));
+      color: #fff0bf;
+      box-shadow: inset 0 0 0 1px rgba(246, 226, 122, .22);
+    }
+
+    /* Buttons */
     .btn {
       width: 100%;
       min-height: 58px;
       border-radius: 16px;
       border: none;
-      font-family: inherit;
+      font: inherit;
       font-size: 16px;
-      font-weight: 700;
+      font-weight: 800;
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 10px;
+      padding: 10px 14px;
+      line-height: 1.25;
+      text-align: center;
       cursor: pointer;
+      text-decoration: none;
       user-select: none;
       transition: transform .12s ease, filter .2s ease, background .2s ease;
     }
     .btn svg { width: 20px; height: 20px; flex: 0 0 auto; }
     .btn:active { transform: scale(.98); }
-    .btn:focus-visible { outline: 2px solid #f6e27a; outline-offset: 2px; }
+    .btn:focus-visible, .seg-btn:focus-visible, .app-btn:focus-visible, .copy-btn:focus-visible {
+      outline: 2px solid #f6e27a;
+      outline-offset: 2px;
+    }
+    .btn-install {
+      margin-top: 16px;
+      min-height: 54px;
+      font-size: 15.5px;
+      font-weight: 700;
+      color: #f0dfa5;
+      background: rgba(212, 175, 55, .06);
+      border: 1px solid rgba(212, 175, 55, .45);
+    }
+    .btn-install:active { background: rgba(212, 175, 55, .13); }
     .btn-gold {
       position: relative;
       overflow: hidden;
+      margin-top: 12px;
       background: linear-gradient(135deg, #f9e58f 0%, #d4af37 45%, #a87e1e 100%);
       color: #171102;
       letter-spacing: .01em;
-      box-shadow: 0 10px 24px rgba(212, 175, 55, .24), inset 0 1px 0 rgba(255, 255, 255, .55);
+      box-shadow: 0 10px 26px rgba(212, 175, 55, .25), inset 0 1px 0 rgba(255, 255, 255, .55);
     }
     .btn-gold::after {
       content: "";
@@ -193,106 +210,35 @@
       0%, 58% { left: -60%; }
       82%, 100% { left: 140%; }
     }
-    .btn-outline {
-      margin-top: 10px;
-      min-height: 52px;
-      font-size: 15px;
-      font-weight: 600;
-      color: #ecd995;
-      background: rgba(212, 175, 55, .05);
-      border: 1px solid rgba(212, 175, 55, .45);
-    }
-    .btn-outline:active { background: rgba(212, 175, 55, .12); }
-    .sub-url {
-      margin-top: 12px;
-      text-align: center;
-      font-size: 10.5px;
-      color: #6f6a5c;
-      font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
 
-    /* ---------- Steps ---------- */
-    .steps {
-      background: rgba(255, 255, 255, .015);
-      border: 1px solid rgba(255, 255, 255, .055);
-      border-radius: 20px;
-      padding: 16px 15px 6px;
-    }
-    .steps-title {
-      margin: 0 0 10px;
-      font-size: 13.5px;
-      font-weight: 700;
-      color: #e9d799;
-      letter-spacing: .02em;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: 6px;
-    }
-    .steps-title span {
-      color: #6f6a5c;
-      font-weight: 500;
-      font-size: 12px;
-    }
-    .steps ol {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-    }
-    .steps li {
-      display: flex;
-      gap: 12px;
-      padding: 11px 0;
-      border-top: 1px solid rgba(255, 255, 255, .045);
-    }
-    .steps li:first-child { border-top: none; }
-    .num {
-      flex: 0 0 28px;
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      display: flex;
+    /* Copy link */
+    .copy-btn {
+      margin: 18px auto 0;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 12.5px;
-      font-weight: 800;
-      color: #f0dfa5;
-      background: rgba(212, 175, 55, .1);
-      border: 1px solid rgba(212, 175, 55, .4);
-      margin-top: 1px;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(212, 175, 55, .24);
+      background: rgba(212, 175, 55, .04);
+      color: #bfae7e;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .2s ease, color .2s ease, border-color .2s ease, transform .12s ease;
     }
-    .steps strong {
-      display: block;
-      font-size: 14px;
-      margin-bottom: 3px;
-      color: #f4eedf;
+    .copy-btn svg { width: 16px; height: 16px; flex: 0 0 auto; }
+    .copy-btn:active {
+      transform: scale(.97);
+      background: rgba(212, 175, 55, .11);
+      color: #ead9a4;
+      border-color: rgba(212, 175, 55, .45);
     }
-    .steps p {
-      margin: 0;
-      font-size: 12.3px;
-      line-height: 1.5;
-      color: var(--muted);
-    }
-    .steps p b { color: #cdbd8c; font-weight: 600; }
 
-    /* ---------- Footer / toast ---------- */
-    footer {
-      text-align: center;
-      padding: 4px 0 2px;
-      color: #5d594f;
-      font-size: 11px;
-      line-height: 1.6;
-    }
-    footer p { margin: 0; }
-    footer .tiny {
-      font-size: 9.5px;
-      letter-spacing: .18em;
-      color: #4a463e;
-      margin-top: 2px;
-    }
+    /* Toast */
     .toast {
       position: fixed;
       left: 50%;
@@ -317,8 +263,8 @@
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
     @media (prefers-reduced-motion: reduce) {
-      .btn-gold::after, .pulse { animation: none; }
-      .btn, .toast { transition: none; }
+      .btn-gold::after { animation: none; }
+      .btn, .toast, .seg-btn, .app-btn, .copy-btn { transition: none; }
     }
   </style>
 </head>
@@ -326,7 +272,7 @@
   <main class="app">
     <header class="hero">
       <div class="emblem" aria-hidden="true">
-        <svg viewBox="0 0 64 72" width="46" height="52" xmlns="http://www.w3.org/2000/svg">
+        <svg viewBox="0 0 64 72" width="52" height="58" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0" stop-color="#f9e9a3"/>
@@ -342,69 +288,44 @@
           <circle cx="43.5" cy="19" r="1.9" fill="url(#gold)"/>
         </svg>
       </div>
-      <div class="eyebrow">SOMONIX &bull; FAMILY ACCESS</div>
-      <h1>SOMONI <span>HOME VPN</span></h1>
-      <div class="status"><span class="pulse"></span>Фаъол &bull; Бемаҳдуд &bull; Барои оила</div>
+      <h1>SOMONIX <span>VPN</span></h1>
     </header>
 
-    <section class="card" aria-label="Настройка подписки">
-      <div class="card-top">
-        <div>
-          <h2>Танзими зуд</h2>
-          <p>Серверҳои ройгони оилавӣ &bull; навсозӣ ҳар 2 соат</p>
-        </div>
-        <span class="badge">FREE</span>
+    <section class="panel">
+      <div class="seg" id="deviceTabs" role="tablist" aria-label="Дастгоҳ">
+        <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-device="android">Android</button>
+        <button class="seg-btn" type="button" role="tab" aria-selected="false" data-device="windows">Windows</button>
       </div>
 
-      <button class="btn btn-gold" id="addBtn" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 5v14M5 12h14"/>
-        </svg>
-        <span>Добавить подписку в Happ</span>
-      </button>
+      <div class="apps" id="appTabs" role="tablist" aria-label="Барнома">
+        <button class="app-btn active" type="button" role="tab" aria-selected="true" data-app="happ">Happ</button>
+        <button class="app-btn" type="button" role="tab" aria-selected="false" data-app="incy">INCY</button>
+      </div>
 
-      <button class="btn btn-outline" id="copyBtn" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="9" y="9" width="11" height="11" rx="2"/>
-          <path d="M5 15V6a2 2 0 0 1 2-2h9"/>
+      <a class="btn btn-install" id="installBtn" href="https://play.google.com/store/apps/details?id=com.happproxy" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12"/>
+          <path d="m7 10 5 5 5-5"/>
+          <path d="M5 21h14"/>
         </svg>
-        <span>Скопировать ссылку</span>
-      </button>
+        <span id="installLabel">Насб аз Google Play</span>
+      </a>
 
-      <div class="sub-url" id="subUrl">sub.txt</div>
+      <button class="btn btn-gold" id="connectBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M13 2 4 14h7l-1 8 10-13h-7l0-7z"/>
+        </svg>
+        <span>Пайваст кардани серверҳо</span>
+      </button>
     </section>
 
-    <section class="steps" aria-label="Инструкция">
-      <h2 class="steps-title">Как подключиться <span>&bull; Чӣ тавр пайваст шавем</span></h2>
-      <ol>
-        <li>
-          <span class="num">1</span>
-          <div>
-            <strong>Установите Happ</strong>
-            <p>Барномаи <b>Happ</b>-ро аз App Store ё Google Play насб кунед.</p>
-          </div>
-        </li>
-        <li>
-          <span class="num">2</span>
-          <div>
-            <strong>Добавьте подписку</strong>
-            <p>Тугмаи тиллоии «Добавить подписку в Happ»-ро пахш кунед &mdash; серверҳо худкор илова мешаванд.</p>
-          </div>
-        </li>
-        <li>
-          <span class="num">3</span>
-          <div>
-            <strong>Подключитесь</strong>
-            <p>Сервери тезтаринро интихоб кунед ва VPN-ро фаъол созед.</p>
-          </div>
-        </li>
-      </ol>
-    </section>
-
-    <footer>
-      <p>Авто-навсозӣ ҳар 2 соат &bull; Auto-update every 2 hours</p>
-      <p class="tiny">SOMONIX FAMILY VPN &bull; GITHUB PAGES</p>
-    </footer>
+    <button class="copy-btn" id="copyBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="9" y="9" width="11" height="11" rx="2"/>
+        <path d="M5 15V6a2 2 0 0 1 2-2h9"/>
+      </svg>
+      <span>Нусхабардории пайванд</span>
+    </button>
   </main>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -422,19 +343,49 @@
       }
 
       var subUrl = new URL('./sub.txt', window.location.href).href;
-      var happUrl = 'happ://add/' + subUrl;
+      var LINKS = {
+        happPlay: 'https://play.google.com/store/apps/details?id=com.happproxy',
+        incyPlay: 'https://play.google.com/store/apps/details?id=com.v2raytun.android',
+        happWindows: 'https://github.com/Happ-proxy/happ-desktop/releases/latest'
+      };
+      var state = { device: 'android', app: 'happ' };
 
-      var hint = document.getElementById('subUrl');
-      if (hint) hint.textContent = subUrl;
+      var deviceBtns = document.querySelectorAll('[data-device]');
+      var appBtns = document.querySelectorAll('[data-app]');
+      var appTabs = document.getElementById('appTabs');
+      var installBtn = document.getElementById('installBtn');
+      var installLabel = document.getElementById('installLabel');
+      var connectBtn = document.getElementById('connectBtn');
+      var copyBtn = document.getElementById('copyBtn');
 
-      var toastTimer = null;
-      function showToast(text) {
-        var el = document.getElementById('toast');
-        if (!el) return;
-        el.textContent = text;
-        el.classList.add('show');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
+      function connectLink() {
+        if (state.device === 'windows' || state.app === 'happ') {
+          return 'happ://add/' + subUrl;
+        }
+        return 'v2raytun://import/' + subUrl;
+      }
+
+      function render() {
+        var i;
+        for (i = 0; i < deviceBtns.length; i++) {
+          var isDevice = deviceBtns[i].getAttribute('data-device') === state.device;
+          deviceBtns[i].classList.toggle('active', isDevice);
+          deviceBtns[i].setAttribute('aria-selected', isDevice ? 'true' : 'false');
+        }
+        for (i = 0; i < appBtns.length; i++) {
+          var isApp = appBtns[i].getAttribute('data-app') === state.app;
+          appBtns[i].classList.toggle('active', isApp);
+          appBtns[i].setAttribute('aria-selected', isApp ? 'true' : 'false');
+        }
+        if (state.device === 'windows') {
+          appTabs.hidden = true;
+          installBtn.href = LINKS.happWindows;
+          installLabel.textContent = 'Зеркашии Happ барои Windows';
+        } else {
+          appTabs.hidden = false;
+          installBtn.href = state.app === 'incy' ? LINKS.incyPlay : LINKS.happPlay;
+          installLabel.textContent = 'Насб аз Google Play';
+        }
       }
 
       function haptic() {
@@ -443,38 +394,88 @@
         } catch (e) {}
       }
 
-      document.getElementById('addBtn').addEventListener('click', function () {
+      var toastTimer = null;
+      function showToast(text) {
+        var el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = text;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2000);
+      }
+
+      function legacyCopy(text) {
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-1000px';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          var ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          return ok;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function copyText(text, done) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            function () { done(true); },
+            function () { done(legacyCopy(text)); }
+          );
+        } else {
+          done(legacyCopy(text));
+        }
+      }
+
+      for (var i = 0; i < deviceBtns.length; i++) {
+        deviceBtns[i].addEventListener('click', function () {
+          state.device = this.getAttribute('data-device');
+          haptic();
+          render();
+        });
+      }
+
+      for (var j = 0; j < appBtns.length; j++) {
+        appBtns[j].addEventListener('click', function () {
+          state.app = this.getAttribute('data-app');
+          haptic();
+          render();
+        });
+      }
+
+      installBtn.addEventListener('click', function (e) {
+        e.preventDefault();
         haptic();
-        window.location.href = happUrl;
+        var url = this.href;
+        if (tg && typeof tg.openLink === 'function') {
+          try {
+            tg.openLink(url);
+            return;
+          } catch (err) {}
+        }
+        window.open(url, '_blank', 'noopener');
       });
 
-      document.getElementById('copyBtn').addEventListener('click', function () {
+      connectBtn.addEventListener('click', function () {
         haptic();
-        function done() { showToast('Ссылка скопирована ✓'); }
-        function fail() {
-          try {
-            var ta = document.createElement('textarea');
-            ta.value = subUrl;
-            ta.setAttribute('readonly', '');
-            ta.style.position = 'fixed';
-            ta.style.top = '-1000px';
-            ta.style.opacity = '0';
-            document.body.appendChild(ta);
-            ta.select();
-            ta.setSelectionRange(0, subUrl.length);
-            var ok = document.execCommand('copy');
-            document.body.removeChild(ta);
-            if (ok) { done(); } else { showToast('Не удалось скопировать'); }
-          } catch (e) {
-            showToast('Не удалось скопировать');
-          }
-        }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(subUrl).then(done, fail);
-        } else {
-          fail();
-        }
+        window.location.href = connectLink();
       });
+
+      copyBtn.addEventListener('click', function () {
+        haptic();
+        copyText(subUrl, function (ok) {
+          showToast(ok ? 'Пайванд нусхабардорӣ шуд ✓' : 'Нусхабардорӣ нашуд');
+        });
+      });
+
+      render();
     })();
   </script>
 </body>

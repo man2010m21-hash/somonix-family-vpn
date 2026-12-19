@@ -1,26 +1,22 @@
-# 🇹🇯 Somoni Home VPN
+# SOMONIX VPN
 
-Telegram Mini App + автоматически обновляемая бесплатная подписка **VLESS (TLS / Reality)** для семьи.
+Telegram Mini App и автоматически обновляемый список бесплатных серверов **VLESS (TLS / Reality)**.
 
 ## Что внутри
 
 | Файл | Назначение |
 | --- | --- |
-| `index.html` | Тёмный золотой интерфейс Telegram Mini App. Кнопка `Добавить подписку в Happ` открывает `happ://add/<sub.txt>`, вторая кнопка копирует ссылку. |
-| `scraper.py` | Собирает открытые VLESS-конфиги из публичных GitHub-репозиториев, убирает российские IP и домены `.ru`, проверяет TCP-пинг, оставляет 15–20 самых быстрых, переименовывает в `🇹🇯 Somoni Хонавода N` и пишет Base64 в `sub.txt`. |
+| `index.html` | Тёмный золотой интерфейс Telegram Mini App. Выбор устройства **Android** (Happ / INCY) или **Windows** (Happ), установка приложения и кнопка «Пайваст кардани серверҳо» с deep-link, внизу — кнопка копирования ссылки на `sub.txt`. |
+| `scraper.py` | Собирает открытые VLESS-конфиги из публичных GitHub-источников, оставляет только `security=reality` / `security=tls`, убирает российские IP (RU CIDR + GeoIP) и домены `.ru`, несколько раз проверяет TCP-соединение, выбирает 25 самых быстрых и стабильных серверов, определяет реальную страну IP через `ip-api.com/batch` и переименовывает их в `🇩🇪 Германия 1`, `🇳🇱 Нидерланды 1` и т.д. |
 | `.github/workflows/update_vpn.yml` | GitHub Action: запуск каждые 2 часа (`0 */2 * * *`) и вручную, коммит `sub.txt` от `github-actions[bot]`. |
-| `sub.txt` | Готовая Base64-подписка для Happ / v2rayNG / других клиентов. |
+| `sub.txt` | Готовый список серверов с `#profile-title: SOMONIX VPN` для Happ / INCY / других клиентов. |
+| `ru_cidr.txt` | Кэш российских IPv4-диапазонов. |
 
 ## Ссылки
 
 - **Mini App:** `https://man2010m21-hash.github.io/somonix-family-vpn/`
-- **Подписка:** `https://man2010m21-hash.github.io/somonix-family-vpn/sub.txt`
-
-## Как подключиться
-
-1. Установите приложение **Happ** (App Store / Google Play).
-2. Откройте Mini App и нажмите **«Добавить подписку в Happ»** — откроется `happ://add/<ссылка на sub.txt>`.
-3. Выберите самый быстрый сервер и включите VPN.
+- **Список серверов:** `https://man2010m21-hash.github.io/somonix-family-vpn/sub.txt`
+- **Репозиторий:** `https://github.com/man2010m21-hash/somonix-family-vpn`
 
 ## Локальный запуск
 
@@ -29,7 +25,7 @@ python scraper.py
 ```
 
 Скрипт использует только стандартную библиотеку Python 3.9+ (зависимостей нет).
-Список российских CIDR кэшируется в `ru_cidr.txt`, поэтому повторные запуски не зависят от внешнего GeoIP-сервиса.
+Для определения стран используется бесплатный `ip-api.com/batch` (резерв — `ipwho.is`).
 
 ## Важно
 
