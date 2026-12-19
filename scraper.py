@@ -8,7 +8,9 @@ SOMONIX VPN server list builder (VLESS Reality only).
    (Reality public key). All TLS, WS, XHTTP and other non-Reality configs
    are rejected.
 3. Resolves hosts and removes every server hosted on a Russian IP (RU CIDR +
-   GeoIP country code) or a .ru / .su / .xn--p1ai domain.
+   GeoIP country code) or a .ru / .su / .xn--p1ai domain. Decoy configs that
+   point at big public websites or CDN edge IPs (Cloudflare / Akamai / Fastly)
+   are also rejected, because they cannot terminate VLESS Reality.
 4. Measures TCP connect time with several attempts and ranks by latency,
    jitter and stability.
 5. Looks up the real country of every IP via ip-api.com/batch and names
@@ -99,15 +101,38 @@ UPDATE_INTERVAL_HOURS = 2
 SUPPORT_URL = "https://t.me/somonix_vpn_bot"
 WEB_PAGE_URL = "https://man2010m21-hash.github.io/somonix-family-vpn/"
 
-IPAPI_BATCH_URL = "http://ip-api.com/batch?fields=status,country,countryCode,query&lang=ru"
-IPWHO_URL = "https://ipwho.is/{ip}?fields=success,country,country_code"
+IPAPI_BATCH_URL = "http://ip-api.com/batch?fields=status,country,countryCode,query,as&lang=ru"
+IPWHO_URL = "https://ipwho.is/{ip}?fields=success,country,country_code,connection"
 
 VLESS_RE = re.compile(r"vless://[^\s\"'<>]+")
 RU_SUFFIXES = (".ru", ".su", ".xn--p1ai")
 
-# Reality works over raw TCP, gRPC and XHTTP; WS/XHTTP-style CDN transports
+# Reality works over TCP, gRPC and raw; WS/XHTTP-style CDN transports
 # (which do not work in Russia) are rejected, along with anything unknown.
 ALLOWED_REALITY_TRANSPORTS = {"", "tcp", "raw", "grpc"}
+
+# Decoy configs in public lists point at famous websites instead of a private
+# VPS; such hosts can never run a VLESS Reality server.
+FAKE_HOST_SUFFIXES = (
+    "microsoft.com", "windows.com", "office.com", "microsoftonline.com",
+    "apple.com", "icloud.com", "google.com", "youtube.com", "gstatic.com",
+    "googleapis.com", "cloudflare.com", "amazon.com", "github.com",
+    "githubusercontent.com", "facebook.com", "instagram.com", "whatsapp.com",
+    "telegram.org", "t.me", "twitter.com", "x.com", "netflix.com",
+    "akamai.com", "akamaized.net", "akamaihd.net", "fastly.com", "fastly.net",
+    "yahoo.com", "bing.com", "live.com", "adobe.com", "oracle.com", "ibm.com",
+    "cloudfront.net", "vercel.app", "vercel.com", "netlify.app", "pages.dev",
+    "workers.dev", "jsdelivr.net", "unpkg.com",
+)
+
+# Cloudflare edge ranges: CDN proxies cannot terminate VLESS Reality.
+CDN_CIDRS = [
+    "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+    "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+    "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+    "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+]
+CDN_ASN_RE = re.compile(r"\bas(?:13335|209242|16625|20940|34164|54113)\b", re.I)
 
 # Short Russian country names for common proxy locations (keeps names under 30 chars).
 COUNTRY_RU = {
@@ -288,6 +313,25 @@ def is_ru_hostname(host):
     return h_idna.endswith(RU_SUFFIXES)
 
 
+def is_fake_hostname(host):
+    h = host.lower().rstrip(".")
+    try:
+        h = h.encode("idna").decode("ascii")
+    except Exception:
+        pass
+    for suffix in FAKE_HOST_SUFFIXES:
+        if h == suffix or h.endswith("." + suffix):
+            return True
+    return False
+
+
+def is_cdn_as(as_text):
+    text = (as_text or "").lower()
+    if CDN_ASN_RE.search(text):
+        return True
+    return any(marker in text for marker in ("cloudflare", "akamai", "fastly"))
+
+
 def is_public_v4(ip_str):
     try:
         addr = ipaddress.ip_address(ip_str)
@@ -433,7 +477,8 @@ def _ipapi_batch(ips):
                 ip = row.get("query") or ""
                 cc = (row.get("countryCode") or "").upper()
                 if row.get("status") == "success" and ip and cc:
-                    out[ip] = (cc, clean_country_name(row.get("country") or ""))
+                    as_text = clean_country_name(row.get("as") or "")
+                    out[ip] = (cc, clean_country_name(row.get("country") or ""), as_text)
             return out
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
@@ -459,7 +504,16 @@ def _ipwho_lookup(ip):
             row = json.loads(resp.read().decode("utf-8", "ignore"))
         cc = (row.get("country_code") or "").upper()
         if row.get("success") and cc:
-            return ip, (cc, clean_country_name(row.get("country") or ""))
+            conn = row.get("connection") or {}
+            as_text = clean_country_name(
+                " ".join(
+                    part for part in (
+                        ("AS" + str(conn.get("asn"))) if conn.get("asn") else "",
+                        conn.get("org") or conn.get("isp") or "",
+                    ) if part
+                )
+            )
+            return ip, (cc, clean_country_name(row.get("country") or ""), as_text)
     except Exception:
         pass
     return ip, None
@@ -537,6 +591,9 @@ def main():
         if is_ru_hostname(cfg["host"]):
             ru_hosts += 1
             continue
+        if is_fake_hostname(cfg["host"]):
+            rejected["fake-host"] += 1
+            continue
         key = cfg["url"].split("#", 1)[0]
         if key in seen:
             continue
@@ -555,6 +612,8 @@ def main():
     items = items[:MAX_CANDIDATES]
 
     # 2) split literal IPs from hostnames
+    cdn_block = RuBlocklist(CDN_CIDRS)
+    cdn_dropped = 0
     host_literal = []   # (cfg, ip)
     host_domains = []   # cfg
     for cfg in items:
@@ -566,6 +625,9 @@ def main():
             if addr.version != 4 or not addr.is_global:
                 continue
             if block.contains(str(addr)):
+                continue
+            if cdn_block.contains(str(addr)):
+                cdn_dropped += 1
                 continue
             host_literal.append((cfg, str(addr)))
         else:
@@ -600,9 +662,16 @@ def main():
         if any(block.contains(ip) for ip in ips):
             ru_dropped += 1
             continue
+        # CDN edge IPs (Cloudflare etc.) cannot terminate VLESS Reality
+        if any(cdn_block.contains(ip) for ip in ips):
+            cdn_dropped += 1
+            continue
         host_literal.append((cfg, ips[0]))
 
-    log(f"after RU IP filter: {len(host_literal)} candidates left (dropped {ru_dropped} RU-resolved hosts)")
+    log(
+        f"after RU/CDN IP filter: {len(host_literal)} candidates left "
+        f"(dropped {ru_dropped} RU-resolved hosts, {cdn_dropped} CDN/Cloudflare hosts)"
+    )
 
     # 4) one config per unique endpoint, then multi-attempt TCP quality test
     endpoint_cfgs = {}
@@ -640,6 +709,7 @@ def main():
     # 5) GeoIP lookup in ranking order, drop anything in Russia, keep the best 25
     selected = []
     geo_dropped_ru = 0
+    geo_dropped_cdn = 0
     cursor = 0
     while len(selected) < TARGET_SERVERS and cursor < len(measured):
         chunk = measured[cursor:cursor + GEO_BATCH_SIZE]
@@ -653,6 +723,10 @@ def main():
             if not cc or cc == "RU":
                 geo_dropped_ru += 1
                 continue
+            as_text = info[2] if len(info) > 2 else ""
+            if is_cdn_as(as_text):
+                geo_dropped_cdn += 1
+                continue
             selected.append((score, median, ok_count, jitter, cfg, ip, cc, info[1]))
             if len(selected) >= TARGET_SERVERS:
                 break
@@ -661,6 +735,8 @@ def main():
 
     if geo_dropped_ru:
         log(f"GeoIP filter dropped {geo_dropped_ru} RU-flagged servers")
+    if geo_dropped_cdn:
+        log(f"ASN filter dropped {geo_dropped_cdn} CDN (Cloudflare/Akamai/Fastly) servers")
     if not selected:
         log("ERROR: no geo-located non-RU servers found; keeping the old sub.txt")
         return 1
